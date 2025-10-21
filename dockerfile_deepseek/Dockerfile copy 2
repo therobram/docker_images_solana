@@ -1,0 +1,38 @@
+FROM ubuntu:24.04
+
+ENV DEBIAN_FRONTEND=noninteractive \
+    CARGO_NET_GIT_FETCH_WITH_CLI=true \
+    PATH="/root/.cargo/bin:/root/.local/share/solana/install/active_release/bin:$PATH"
+
+# Instalación de dependencias base
+RUN apt-get update && apt-get install -y \
+    curl git build-essential pkg-config \
+    libssl-dev libudev-dev ca-certificates \
+    clang cmake libprotobuf-dev protobuf-compiler \
+    && rm -rf /var/lib/apt/lists/*
+
+# Instalación de Rust
+RUN curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --default-toolchain 1.86.0 && \
+    rustup component add rustfmt
+
+# Instalación de Solana CLI
+RUN sh -c "$(curl -sSfL https://release.anza.xyz/stable/install)" && \
+    ln -s /root/.local/share/solana/install/active_release/bin/* /usr/local/bin/
+
+# Instalación de Node.js y Yarn
+RUN curl -fsSL https://deb.nodesource.com/setup_20.x | bash - && \
+    apt-get install -y nodejs && \
+    corepack enable && corepack prepare yarn@stable --activate
+
+# Instalación de Anchor CLI
+RUN cargo install --git https://github.com/coral-xyz/anchor avm --force --locked && \
+    avm install 0.31.1 && \
+    avm use 0.31.1 && \
+    ln -sf /root/.avm/bin/anchor-0.31.1 /usr/local/bin/anchor
+
+# Script de inicialización
+COPY entrypoint.sh /entrypoint.sh
+RUN chmod +x /entrypoint.sh
+ENTRYPOINT ["/entrypoint.sh"]
+
+WORKDIR /app

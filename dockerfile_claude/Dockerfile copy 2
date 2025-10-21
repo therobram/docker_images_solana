@@ -1,0 +1,120 @@
+# Base: Ubuntu 24.04 LTS (Noble Numbat)
+FROM ubuntu:24.04
+
+LABEL maintainer="Your Organization <your.email@example.com>"
+LABEL description="Professional Solana development environment"
+LABEL version="1.0.0"
+
+# Versiones específicas que sabemos que funcionan bien juntas
+ARG RUST_VERSION="1.86.0"
+ARG SOLANA_CHANNEL="stable"
+ARG ANCHOR_VERSION="0.31.1"
+ARG NODE_VERSION="20"
+
+# Variables de entorno esenciales
+ENV DEBIAN_FRONTEND=noninteractive \
+    CARGO_NET_GIT_FETCH_WITH_CLI=true \
+    CARGO_HOME=/root/.cargo \
+    PATH="/root/.cargo/bin:/root/.local/share/solana/install/active_release/bin:/root/.avm/bin:$PATH" \
+    SOLANA_INSTALL_DIR="/root/.local/share/solana/install"
+
+# ===== Fase 1: Instalación de dependencias base =====
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    ca-certificates \
+    curl \
+    git \
+    build-essential \
+    pkg-config \
+    libssl-dev \
+    libudev-dev \
+    clang \
+    cmake \
+    libclang-dev \
+    libprotobuf-dev \
+    protobuf-compiler \
+    python3 \
+    gnupg \
+    && apt-get clean \
+    && rm -rf /var/lib/apt/lists/*
+
+# ===== Fase 2: Instalación de Rust =====
+RUN curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | \
+    sh -s -- -y --default-toolchain ${RUST_VERSION} && \
+    rustup component add rustfmt clippy && \
+    rustc --version
+
+# ===== Fase 3: Instalación de Solana CLI =====
+RUN sh -c "$(curl -sSfL https://release.anza.xyz/${SOLANA_CHANNEL}/install)" && \
+    mkdir -p /usr/local/bin && \
+    find ${SOLANA_INSTALL_DIR}/active_release/bin -type f -executable -exec ln -sf {} /usr/local/bin/ \; && \
+    solana --version
+
+# ===== Fase 4: Instalación de Node.js y Yarn =====
+# Usando npm para instalar Yarn en lugar de corepack para evitar problemas de limitación de tasa
+RUN curl -fsSL https://deb.nodesource.com/setup_${NODE_VERSION}.x | bash - && \
+    apt-get update && \
+    apt-get install -y nodejs && \
+    npm --version && \
+    node --version && \
+    # Instalación directa de Yarn via npm para evitar problemas de rate limiting
+    npm install -g yarn && \
+    yarn --version && \
+    apt-get clean && \
+    rm -rf /var/lib/apt/lists/*
+
+# ===== Fase 5: Instalación de Anchor CLI =====
+RUN cargo install --git https://github.com/coral-xyz/anchor avm --force --locked && \
+    avm install ${ANCHOR_VERSION} && \
+    avm use ${ANCHOR_VERSION} && \
+    ln -sf /root/.avm/bin/anchor-${ANCHOR_VERSION} /usr/local/bin/anchor && \
+    anchor --version
+
+# ===== Fase 6: Configuración del entorno de trabajo =====
+# Estructura de directorios recomendada
+RUN mkdir -p /app/programs /app/tests /app/app /app/scripts /app/migrations
+
+# Script de entrypoint para verificación y preparación del entorno
+RUN echo '#!/bin/bash\n\
+set -e\n\
+\n\
+# Configura el entorno de Solana\n\
+export PATH="$HOME/.cargo/bin:$HOME/.local/share/solana/install/active_release/bin:$PATH"\n\
+\n\
+# Imprime la información del entorno\n\
+echo "=================================================="\n\
+echo "🚀 Entorno de desarrollo Solana listo"\n\
+echo "=================================================="\n\
+echo "📋 Versiones instaladas:"\n\
+echo "  • Rust:       $(rustc --version)"\n\
+echo "  • Solana CLI: $(solana --version)"\n\
+echo "  • Anchor:     $(anchor --version 2>/dev/null || echo "(instalado en /usr/local/bin/anchor)")"\n\
+echo "  • Node.js:    $(node --version)"\n\
+echo "  • npm:        $(npm --version)"\n\
+echo "  • Yarn:       $(yarn --version)"\n\
+echo "=================================================="\n\
+echo "📝 Puntos de entrada principales:"\n\
+echo "  • solana --help     : Comandos de Solana CLI"\n\
+echo "  • anchor --help     : Comandos de Anchor Framework"\n\
+echo "  • cargo build-sbf   : Compilar programas Solana (Rust)"\n\
+echo "=================================================="\n\
+\n\
+# Ejecuta el comando proporcionado o bash por defecto\n\
+exec "$@"\n\
+' > /usr/local/bin/entrypoint.sh && \
+    chmod +x /usr/local/bin/entrypoint.sh
+
+# Directorio de trabajo para proyectos
+WORKDIR /app
+
+# Verificación final
+RUN echo "Verificando instalación del entorno..." && \
+    rustc --version && \
+    solana --version && \
+    anchor --version && \
+    node --version && \
+    yarn --version && \
+    echo "Verificación completa: entorno instalado correctamente."
+
+# Configurar entrypoint
+ENTRYPOINT ["/usr/local/bin/entrypoint.sh"]
+CMD ["/bin/bash"]

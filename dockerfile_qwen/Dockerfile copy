@@ -1,0 +1,52 @@
+# Dockerfile Optimizado para Compatibilidad
+FROM ubuntu:24.04
+
+# Metadatos
+LABEL maintainer="your-email@example.com"
+LABEL version="1.0"
+LABEL description="Entorno Solana con versiones específicas (Solana 2.1.22, Anchor 0.31.1, Rust 1.86.0)"
+
+# Variables de entorno críticas
+ENV DEBIAN_FRONTEND=noninteractive \
+    LANG=C.UTF-8 \
+    LC_ALL=C.UTF-8 \
+    CARGO_NET_GIT_FETCH_WITH_CLI=true \
+    PATH="/root/.cargo/bin:/root/.local/share/solana/install/active_release/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
+
+# Instalación de dependencias esenciales
+RUN apt-get update && \
+    apt-get install -y --no-install-recommends \
+        curl wget git build-essential pkg-config \
+        libssl-dev libudev-dev ca-certificates \
+        clang cmake libprotobuf-dev protobuf-compiler \
+        libclang-dev llvm libzmq3-dev \
+        && rm -rf /var/lib/apt/lists/*
+
+# Instalación de Rust 1.86.0
+RUN curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs  | sh -s -- -y --default-toolchain 1.86.0 && \
+    rustup component add rustfmt rust-src
+
+# Instalación de Solana CLI (versión compatible)
+RUN sh -c "$(curl -sSfL https://release.anza.xyz/stable/install )" && \
+    ln -s /root/.local/share/solana/install/active_release/bin/* /usr/local/bin/
+
+# Node.js 20.x (LTS)
+RUN curl -fsSL https://deb.nodesource.com/setup_20.x  | bash - && \
+    apt-get install -y nodejs && \
+    corepack enable && corepack prepare yarn@1.22.1 --activate
+
+# Anchor CLI (versión verificada con soporte para glibc 2.38+)
+RUN cargo install --git https://github.com/coral-xyz/anchor  avm --locked --force && \
+    avm install 0.31.1 && \
+    avm use 0.31.1 && \
+    ln -sf $(which anchor-0.31.1) /usr/local/bin/anchor
+
+# Verificación estricta de versiones
+RUN solana --version && \
+    anchor --version && \
+    rustc --version && \
+    node --version && \
+    yarn --version
+
+WORKDIR /workspace
+CMD ["bash"]

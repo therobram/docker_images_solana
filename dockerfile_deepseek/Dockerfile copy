@@ -1,0 +1,41 @@
+FROM ubuntu:24.04
+
+ENV DEBIAN_FRONTEND=noninteractive \
+    CARGO_NET_GIT_FETCH_WITH_CLI=true \
+    CARGO_HOME=/root/.cargo \
+    PATH="/root/.cargo/bin:$PATH"
+
+# Dependencias base
+RUN apt-get update && apt-get install -y \
+    curl git build-essential pkg-config \
+    libssl-dev libudev-dev ca-certificates \
+    clang cmake libprotobuf-dev protobuf-compiler \
+    && rm -rf /var/lib/apt/lists/*
+
+# Rust 1.86.0 con componentes esenciales
+RUN curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --default-toolchain 1.86.0 && \
+    rustup component add rustfmt && \
+    rustc --version
+
+# Solana CLI
+RUN sh -c "$(curl -sSfL https://release.anza.xyz/stable/install)" && \
+    ln -s /root/.local/share/solana/install/active_release/bin/* /usr/local/bin/
+
+# Node.js 20.x
+RUN curl -fsSL https://deb.nodesource.com/setup_20.x | bash - && \
+    apt-get install -y nodejs && \
+    corepack enable && corepack prepare yarn@stable --activate
+
+# Anchor CLI (versión estable verificada)
+RUN cargo install --git https://github.com/coral-xyz/anchor avm --force --locked && \
+    avm install 0.31.1 && \
+    avm use 0.31.1 && \
+    ln -sf /root/.avm/bin/anchor-0.31.1 /usr/local/bin/anchor
+
+# Verificación final
+RUN solana --version && \
+    anchor --version && \
+    rustc --version && \
+    node --version
+
+WORKDIR /app

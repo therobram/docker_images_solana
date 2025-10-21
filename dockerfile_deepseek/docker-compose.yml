@@ -1,0 +1,23 @@
+version: '3.8'
+
+services:
+  solana-env-deepseek-dev:
+    build: .
+    env_file:
+      - .env
+    volumes:
+      - ./:/app
+      - solana_config:/root/.config/solana
+      - cargo_cache:/root/.cargo/registry
+    ports:
+      - "${RPC_PORT:-8899}:8899"  # Puerto para RPC/localhost
+    networks:
+      - solana-net
+
+volumes:
+  solana_config:
+  cargo_cache:
+
+networks:
+  solana-net:
+    driver: bridge

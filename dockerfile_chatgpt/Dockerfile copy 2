@@ -1,0 +1,44 @@
+# syntax=docker/dockerfile:1
+FROM ubuntu:24.04
+
+ENV DEBIAN_FRONTEND=noninteractive
+ENV CARGO_HOME=/root/.cargo \
+    RUSTUP_HOME=/root/.rustup \
+    PATH="/root/.cargo/bin:/root/.local/share/solana/install/active_release/bin:/usr/local/bin:$PATH" \
+    CARGO_NET_GIT_FETCH_WITH_CLI=true
+
+# 1. Dependencias base
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    curl git build-essential pkg-config \
+    libssl-dev libudev-dev ca-certificates \
+    clang cmake libprotobuf-dev protobuf-compiler \
+    gnupg lsb-release software-properties-common \
+    && rm -rf /var/lib/apt/lists/*
+
+# 2. Instalar Rust 1.86.0
+RUN curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --default-toolchain 1.86.0 && \
+    rustup component add rustfmt && \
+    rustc --version
+
+# 3. Instalar Solana CLI (vía Anza installer oficial)
+RUN curl -sSfL https://release.anza.xyz/stable/install | sh && \
+    solana --version
+
+# 4. Instalar Node.js 20 + Yarn (Corepack)
+RUN curl -fsSL https://deb.nodesource.com/setup_20.x | bash - && \
+    apt-get install -y nodejs && \
+    corepack enable && corepack prepare yarn@1.22.19 --activate && \
+    node --version && yarn --version
+
+# 5. Instalar Anchor CLI 0.31.1 con AVM
+RUN cargo install --git https://github.com/coral-xyz/anchor avm --force --locked && \
+    avm install 0.31.1 && \
+    avm use 0.31.1 && \
+    ln -sf /root/.avm/bin/anchor-0.31.1 /usr/local/bin/anchor && \
+    anchor --version
+
+# 6. Directorio de trabajo
+WORKDIR /app
+
+# 7. CMD opcional
+CMD [ "bash" ]
